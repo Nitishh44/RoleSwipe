@@ -49,9 +49,7 @@ export const LIVE_JOB_BOARDS: LiveJobBoardConfig[] = [
   { provider: "ashby", slug: "sarvam", company: "Sarvam AI", tagline: "Full-stack generative AI for India" },
 
   // --- New ATS Boards (404 aane par sync safely skip kar dega) ---
-  { provider: "greenhouse", slug: "razorpay", company: "Razorpay", tagline: "Full-stack payments & banking platform for India" },
-  { provider: "greenhouse", slug: "postman", company: "Postman", tagline: "API platform for developers" },
-  { provider: "greenhouse", slug: "browserstack", company: "BrowserStack", tagline: "Software testing & QA cloud platform" },
+  
   { provider: "greenhouse", slug: "druva", company: "Druva", tagline: "Cloud data protection & resilience" },
   { provider: "greenhouse", slug: "elastic", company: "Elastic", tagline: "Search AI & observability platform" },
   { provider: "greenhouse", slug: "gitlab", company: "GitLab", tagline: "AI-powered DevSecOps platform" },
