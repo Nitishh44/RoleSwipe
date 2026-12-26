@@ -1,6 +1,6 @@
 import { extractSkillsFromText } from "./ai-matcher";
 
-export type JobBoardProvider = "greenhouse" | "ashby" | "lever";
+export type JobBoardProvider = "greenhouse" | "ashby" | "lever" | "remotive" | "jsearch";
 export type WorkModeValue = "REMOTE" | "HYBRID" | "ONSITE";
 
 export type LiveJobBoardConfig = {
@@ -38,56 +38,33 @@ export type NormalizedLiveJob = {
  * cleanly and reports the error without failing the rest.
  */
 export const LIVE_JOB_BOARDS: LiveJobBoardConfig[] = [
-  {
-    provider: "greenhouse",
-    slug: "hackerrank",
-    company: "HackerRank",
-    tagline: "Developer skills & technical hiring platform",
-  },
-  {
-    provider: "greenhouse",
-    slug: "rubrik",
-    company: "Rubrik",
-    tagline: "Cloud data security & enterprise backup",
-  },
-  {
-    provider: "greenhouse",
-    slug: "sonicwall",
-    company: "SonicWall",
-    tagline: "Network & endpoint cybersecurity",
-  },
-  {
-    provider: "greenhouse",
-    slug: "cloudflare",
-    company: "Cloudflare",
-    tagline: "Global connectivity, CDN & web security",
-  },
-  {
-    provider: "greenhouse",
-    slug: "databricks",
-    company: "Databricks",
-    tagline: "Data intelligence & AI platform",
-  },
-  {
-    provider: "greenhouse",
-    slug: "stripe",
-    company: "Stripe",
-    tagline: "Financial infrastructure for the internet",
-  },
-  {
-    provider: "ashby",
-    slug: "aiprise",
-    company: "AiPrise",
-    tagline: "Global KYC, KYB & fraud orchestration",
-  },
-  {
-    provider: "ashby",
-    slug: "sarvam",
-    company: "Sarvam AI",
-    tagline: "Full-stack generative AI for India",
-  },
-  // Lever boards can be added here anytime, e.g.:
-  // { provider: "lever", slug: "company-slug", company: "Company Name", tagline: "Short tagline" },
+  // --- Existing Boards ---
+  { provider: "greenhouse", slug: "hackerrank", company: "HackerRank", tagline: "Developer skills & technical hiring platform" },
+  { provider: "greenhouse", slug: "rubrik", company: "Rubrik", tagline: "Cloud data security & enterprise backup" },
+  { provider: "greenhouse", slug: "sonicwall", company: "SonicWall", tagline: "Network & endpoint cybersecurity" },
+  { provider: "greenhouse", slug: "cloudflare", company: "Cloudflare", tagline: "Global connectivity, CDN & web security" },
+  { provider: "greenhouse", slug: "databricks", company: "Databricks", tagline: "Data intelligence & AI platform" },
+  { provider: "greenhouse", slug: "stripe", company: "Stripe", tagline: "Financial infrastructure for the internet" },
+  { provider: "ashby", slug: "aiprise", company: "AiPrise", tagline: "Global KYC, KYB & fraud orchestration" },
+  { provider: "ashby", slug: "sarvam", company: "Sarvam AI", tagline: "Full-stack generative AI for India" },
+
+  // --- New ATS Boards (404 aane par sync safely skip kar dega) ---
+  { provider: "greenhouse", slug: "razorpay", company: "Razorpay", tagline: "Full-stack payments & banking platform for India" },
+  { provider: "greenhouse", slug: "postman", company: "Postman", tagline: "API platform for developers" },
+  { provider: "greenhouse", slug: "browserstack", company: "BrowserStack", tagline: "Software testing & QA cloud platform" },
+  { provider: "greenhouse", slug: "druva", company: "Druva", tagline: "Cloud data protection & resilience" },
+  { provider: "greenhouse", slug: "elastic", company: "Elastic", tagline: "Search AI & observability platform" },
+  { provider: "greenhouse", slug: "gitlab", company: "GitLab", tagline: "AI-powered DevSecOps platform" },
+  { provider: "greenhouse", slug: "twilio", company: "Twilio", tagline: "Cloud communications & customer engagement" },
+  { provider: "greenhouse", slug: "okta", company: "Okta", tagline: "Identity & access management platform" },
+  { provider: "ashby", slug: "supabase", company: "Supabase", tagline: "Open-source Postgres developer platform" },
+  { provider: "ashby", slug: "linear", company: "Linear", tagline: "Modern product & issue tracking tool" },
+  { provider: "lever", slug: "cred", company: "CRED", tagline: "Fintech & rewards platform for India" },
+  { provider: "lever", slug: "meesho", company: "Meesho", tagline: "E-commerce marketplace for Bharat" },
+
+  // --- Aggregator Feeds ---
+  { provider: "remotive", slug: "software-dev", company: "Remotive Remote", tagline: "Curated remote software engineering roles" },
+  { provider: "jsearch", slug: "india-fresher-tech", company: "JSearch Aggregator", tagline: "Live roles from LinkedIn, Indeed & Glassdoor" },
 ];
 
 const MAX_JD_LENGTH = 12_000;
@@ -481,6 +458,15 @@ export function getBoardApiUrl(board: LiveJobBoardConfig): string {
   if (board.provider === "ashby") {
     return `https://api.ashbyhq.com/posting-api/job-board/${encodedSlug}?includeCompensation=true`;
   }
+  if (board.provider === "remotive") {
+    return `https://remotive.com/api/remote-jobs?category=${encodedSlug}&limit=50`;
+  }
+  if (board.provider === "jsearch") {
+    const query = encodeURIComponent(
+      "software developer OR frontend OR full stack fresher India",
+    );
+    return `https://jsearch.p.rapidapi.com/search?query=${query}&page=1&num_pages=2&date_posted=week`;
+  }
   return `https://api.lever.co/v0/postings/${encodedSlug}?mode=json`;
 }
 
@@ -665,4 +651,154 @@ export function parseLeverJobs(
   }
 
   return { rawCount: payload.length, jobs };
+}
+export function parseRemotiveJobs(
+  payload: unknown,
+  board: LiveJobBoardConfig,
+): { rawCount: number; jobs: NormalizedLiveJob[] } {
+  const record = payload as { jobs?: unknown } | null;
+  if (!record || !Array.isArray(record.jobs)) {
+    throw new Error("Invalid Remotive response: missing jobs array");
+  }
+
+  const jobs: NormalizedLiveJob[] = [];
+  for (const item of record.jobs) {
+    if (!item || typeof item !== "object") continue;
+    const raw = item as {
+      id?: number | string;
+      url?: string;
+      title?: string;
+      company_name?: string;
+      category?: string;
+      tags?: string[];
+      publication_date?: string;
+      candidate_required_location?: string;
+      salary?: string;
+      description?: string;
+    };
+    if (!raw.id || !raw.title) continue;
+
+    const locationText = raw.candidate_required_location?.trim() || "Remote";
+    const isGlobalOrIndia =
+      /worldwide|anywhere|india|global|apac|asia/i.test(locationText);
+    if (!isGlobalOrIndia) continue;
+
+    const title = raw.title.trim().slice(0, MAX_TITLE_LENGTH);
+    if (!isRelevantRoleTitle(title)) continue;
+
+    const description = htmlToPlainText(raw.description);
+    const experience = classifyExperience(title, description);
+    if (experience.skip) continue;
+
+    const applyUrl = safeHttpUrl(raw.url);
+    if (!applyUrl) continue;
+
+    const salary = parseSalaryInfo(raw.salary);
+    const extractedSkills = extractSkillsFromText(`${title}\n${description}`);
+    const mergedSkills = Array.from(
+      new Set([...(raw.tags ?? []), ...extractedSkills]),
+    ).slice(0, MAX_SKILLS);
+
+    jobs.push({
+      externalId: `remotive:${board.slug}:${String(raw.id)}`,
+      title,
+      company: (raw.company_name?.trim() || "Remote Company").slice(0, 100),
+      companyTagline: raw.category || board.tagline,
+      location: locationText.slice(0, MAX_LOCATION_LENGTH),
+      workMode: "REMOTE",
+      salaryText: salary.salaryText,
+      minLpa: salary.minLpa,
+      maxLpa: salary.maxLpa,
+      eligibleBatches: experience.isFresherFriendly ? [2025, 2026, 2027] : [],
+      eligibleDegrees: inferEligibleDegrees(description),
+      requiredSkills: mergedSkills,
+      experienceLabel: experience.experienceLabel,
+      isFresherFriendly: experience.isFresherFriendly,
+      hiddenExpFlag: experience.hiddenExpFlag,
+      description: description || `${title} (Remote)`,
+      applyUrl,
+      source: "ATS_SYNC",
+      postedAt: parseSafeDate(raw.publication_date),
+    });
+  }
+
+  return { rawCount: record.jobs.length, jobs };
+}
+
+export function parseJSearchJobs(
+  payload: unknown,
+  board: LiveJobBoardConfig,
+): { rawCount: number; jobs: NormalizedLiveJob[] } {
+  const record = payload as { data?: unknown } | null;
+  if (!record || !Array.isArray(record.data)) {
+    throw new Error("Invalid JSearch response: missing data array");
+  }
+
+  const jobs: NormalizedLiveJob[] = [];
+  for (const item of record.data) {
+    if (!item || typeof item !== "object") continue;
+    const raw = item as {
+      job_id?: string;
+      employer_name?: string;
+      job_publisher?: string;
+      job_title?: string;
+      job_apply_link?: string;
+      job_description?: string;
+      job_is_remote?: boolean;
+      job_city?: string | null;
+      job_state?: string | null;
+      job_country?: string | null;
+      job_posted_at_datetime_utc?: string | null;
+    };
+    if (!raw.job_id || !raw.job_title) continue;
+
+    const locationParts = [raw.job_city, raw.job_state, raw.job_country].filter(
+      (part): part is string => Boolean(part && part.trim()),
+    );
+    const locationText =
+      locationParts.join(", ") || (raw.job_is_remote ? "Remote (India)" : "India");
+
+    const title = raw.job_title.trim().slice(0, MAX_TITLE_LENGTH);
+    if (!isRelevantRoleTitle(title)) continue;
+
+    const description = htmlToPlainText(raw.job_description);
+    const experience = classifyExperience(title, description);
+    if (experience.skip) continue;
+
+    const applyUrl = safeHttpUrl(raw.job_apply_link);
+    if (!applyUrl) continue;
+
+    jobs.push({
+      externalId: `jsearch:${board.slug}:${raw.job_id}`,
+      title,
+      company: (raw.employer_name?.trim() || "Hiring Company").slice(0, 100),
+      companyTagline: raw.job_publisher
+        ? `Via ${raw.job_publisher}`
+        : board.tagline,
+      location: locationText.slice(0, MAX_LOCATION_LENGTH),
+      workMode: detectWorkMode(
+        raw.job_is_remote ? "remote" : null,
+        locationText,
+        title,
+      ),
+      salaryText: "Not disclosed",
+      minLpa: null,
+      maxLpa: null,
+      eligibleBatches: experience.isFresherFriendly ? [2025, 2026, 2027] : [],
+      eligibleDegrees: inferEligibleDegrees(description),
+      requiredSkills: extractSkillsFromText(`${title}\n${description}`).slice(
+        0,
+        MAX_SKILLS,
+      ),
+      experienceLabel: experience.experienceLabel,
+      isFresherFriendly: experience.isFresherFriendly,
+      hiddenExpFlag: experience.hiddenExpFlag,
+      description: description || `${title} at ${raw.employer_name ?? "Company"}`,
+      applyUrl,
+      source: "ATS_SYNC",
+      postedAt: parseSafeDate(raw.job_posted_at_datetime_utc),
+    });
+  }
+
+  return { rawCount: record.data.length, jobs };
 }

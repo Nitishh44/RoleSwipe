@@ -1,10 +1,12 @@
 import { prisma } from "@/lib/prisma";
 import {
-  LIVE_JOB_BOARDS,
+ LIVE_JOB_BOARDS,
   getBoardApiUrl,
   parseAshbyJobs,
   parseGreenhouseJobs,
+  parseJSearchJobs,
   parseLeverJobs,
+  parseRemotiveJobs,
   type JobBoardProvider,
   type LiveJobBoardConfig,
   type NormalizedLiveJob,
@@ -58,12 +60,23 @@ function sortAndCapJobs(jobs: NormalizedLiveJob[]): NormalizedLiveJob[] {
 async function fetchBoardJobs(
   board: LiveJobBoardConfig,
 ): Promise<{ rawCount: number; jobs: NormalizedLiveJob[] }> {
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+    "User-Agent": "RoleSwipe-JobSync/1.0",
+  };
+
+  if (board.provider === "jsearch") {
+    const rapidApiKey = process.env.RAPIDAPI_KEY?.trim();
+    if (!rapidApiKey) {
+      throw new Error("Skipped JSearch: RAPIDAPI_KEY is not configured.");
+    }
+    headers["X-RapidAPI-Key"] = rapidApiKey;
+    headers["X-RapidAPI-Host"] = "jsearch.p.rapidapi.com";
+  }
+
   const url = getBoardApiUrl(board);
   const response = await fetch(url, {
-    headers: {
-      Accept: "application/json",
-      "User-Agent": "RoleSwipe-JobSync/1.0",
-    },
+    headers,
     cache: "no-store",
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
@@ -78,6 +91,12 @@ async function fetchBoardJobs(
   }
   if (board.provider === "ashby") {
     return parseAshbyJobs(payload, board);
+  }
+  if (board.provider === "remotive") {
+    return parseRemotiveJobs(payload, board);
+  }
+  if (board.provider === "jsearch") {
+    return parseJSearchJobs(payload, board);
   }
   return parseLeverJobs(payload, board);
 }
@@ -223,6 +242,17 @@ export async function syncLiveJobs(options?: {
       chunk.map((board) => syncSingleBoard(board, dryRun)),
     );
     results.push(...chunkResults);
+  }
+  if (!dryRun) {
+    const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    await prisma.jobRole.updateMany({
+      where: {
+        source: "ATS_SYNC",
+        isActive: true,
+        postedAt: { lt: thirtyDaysAgo },
+      },
+      data: { isActive: false },
+    });
   }
 
   const boardsSucceeded = results.filter((row) => row.ok).length;

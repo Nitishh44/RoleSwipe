@@ -9,6 +9,8 @@ const VALID_PROVIDERS = new Set<JobBoardProvider>([
   "greenhouse",
   "ashby",
   "lever",
+  "remotive",
+  "jsearch",
 ]);
 
 function hasValidCronSecret(request: NextRequest): {
