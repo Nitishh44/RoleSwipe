@@ -42,6 +42,106 @@ const WORK_MODE_OPTIONS: Array<{ value: WorkModeFilter; label: string }> = [
   { value: "ONSITE", label: "On-site" },
 ];
 
+export type SectorFilter =
+  | "ALL"
+  | "IT"
+  | "DATA"
+  | "SALES"
+  | "MARKETING"
+  | "DESIGN"
+  | "OPS"
+  | "HR"
+  | "FINANCE";
+
+const SECTOR_OPTIONS: Array<{
+  value: SectorFilter;
+  label: string;
+  keywords: string[];
+}> = [
+  { value: "ALL", label: "All sectors", keywords: [] },
+  {
+    value: "IT",
+    label: "IT & Software",
+    keywords: [
+      "software", "developer", "engineer", "frontend", "backend", "full stack",
+      "fullstack", "react", "node", "java", "python", "qa", "testing", "devops",
+      "cloud", "support", "sde", "web", "mobile", "android", "ios",
+    ],
+  },
+  {
+    value: "DATA",
+    label: "Data & AI",
+    keywords: [
+      "data", "analyst", "analytics", "ai", "ml", "machine learning", "bi",
+      "business analyst", "sql", "power bi", "tableau", "science",
+    ],
+  },
+  {
+    value: "SALES",
+    label: "Sales & BD",
+    keywords: [
+      "sales", "business development", "bda", "bde", "account executive",
+      "inside sales", "pre-sales", "growth", "crm", "revenue",
+    ],
+  },
+  {
+    value: "MARKETING",
+    label: "Marketing",
+    keywords: [
+      "marketing", "seo", "social media", "content", "copywriter", "brand",
+      "performance", "campaign", "digital",
+    ],
+  },
+  {
+    value: "DESIGN",
+    label: "Design & Product",
+    keywords: [
+      "design", "ui", "ux", "product", "figma", "graphic", "video", "creative",
+    ],
+  },
+  {
+    value: "OPS",
+    label: "Operations",
+    keywords: [
+      "operations", "ops", "supply chain", "logistics", "coordinator",
+      "customer success", "project", "program",
+    ],
+  },
+  {
+    value: "HR",
+    label: "HR",
+    keywords: [
+      "hr", "human resources", "recruit", "talent acquisition", "hiring",
+      "people",
+    ],
+  },
+  {
+    value: "FINANCE",
+    label: "Finance",
+    keywords: [
+      "finance", "accounting", "accountant", "audit", "tax", "banking",
+      "financial", "ca",
+    ],
+  },
+];
+
+function matchesSector(job: JobCardDTO, sector: SectorFilter): boolean {
+  if (sector === "ALL") return true;
+  const option = SECTOR_OPTIONS.find((item) => item.value === sector);
+  if (!option) return true;
+
+  const haystack = [
+    job.title,
+    job.company,
+    job.description,
+    ...job.requiredSkills,
+  ]
+    .join(" ")
+    .toLowerCase();
+
+  return option.keywords.some((kw) => haystack.includes(kw));
+}
+
 const SKIP_REASONS = ["2+ yrs exp", "Low pay", "Skill gap", "Location"];
 const SWIPE_THRESHOLD_PX = 96;
 
@@ -113,9 +213,17 @@ export function DiscoverView({
   const activePointerId = useRef<number | null>(null);
   const dragStartX = useRef(0);
 
-  const currentJob = jobs[0] ?? null;
-  const nextJob = jobs[1] ?? null;
-  const hasFilters = workMode !== "ALL" || fresherOnly || search.trim().length > 0;
+  const [sector, setSector] = useState<SectorFilter>("ALL");
+  const filteredJobs =
+    sector === "ALL" ? jobs : jobs.filter((job) => matchesSector(job, sector));
+
+  const currentJob = filteredJobs[0] ?? null;
+  const nextJob = filteredJobs[1] ?? null;
+  const hasFilters =
+    workMode !== "ALL" ||
+    fresherOnly ||
+    sector !== "ALL" ||
+    search.trim().length > 0;
   const showFullJd = currentJob !== null && expandedJobId === currentJob.id;
   const copiedPitch = currentJob !== null && copiedJobId === currentJob.id;
 
@@ -336,6 +444,23 @@ export function DiscoverView({
             </button>
           ) : null}
         </div>
+      </div>
+
+      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+        {SECTOR_OPTIONS.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            onClick={() => setSector(option.value)}
+            className={`shrink-0 cursor-pointer rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+              sector === option.value
+                ? "border-[#292725] bg-[#292725] text-white"
+                : "border-[#e9e0d9] bg-white text-[#6a625c]"
+            }`}
+          >
+            {option.label}
+          </button>
+        ))}
       </div>
 
       {/* Main content */}
