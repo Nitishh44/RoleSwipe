@@ -77,6 +77,39 @@ export function DiscoverView({
   const [expandedJobId, setExpandedJobId] = useState<string | null>(null);
   const [copiedJobId, setCopiedJobId] = useState<string | null>(null);
 
+  const [checkingApplyId, setCheckingApplyId] = useState<string | null>(null);
+  const [applyError, setApplyError] = useState<string | null>(null);
+  async function handleSafeApply(job: JobCardDTO, href: string) {
+  setApplyError(null);
+  setCheckingApplyId(job.id);
+  try {
+    const res = await fetch("/api/roleswipe/auto-apply/check", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jobId: job.id }),
+    });
+    const data = (await res.json()) as {
+      eligible?: boolean;
+      message?: string;
+      job?: { applyUrl?: string };
+    };
+
+    if (!res.ok || !data.eligible) {
+      setApplyError(
+        data.message ?? "This job is no longer accepting applications.",
+      );
+      return;
+    }
+
+    onStartApply?.(job);
+    window.open(data.job?.applyUrl ?? href, "_blank", "noopener,noreferrer");
+  } catch {
+    setApplyError("Could not verify job status. Please try again.");
+  } finally {
+    setCheckingApplyId(null);
+  }
+}
+
   const activePointerId = useRef<number | null>(null);
   const dragStartX = useRef(0);
 
@@ -543,19 +576,27 @@ export function DiscoverView({
                         </button>
 
                         {applyHref ? (
-                          <a
-                            href={applyHref}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onPointerDown={(event) => event.stopPropagation()}
-                            onPointerUp={(event) => event.stopPropagation()}
-                            onClick={() => onStartApply?.(currentJob)}
-                            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#2f6497] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#244e77] active:scale-[0.98] sm:w-auto"
-                          >
-                            <span>Apply on Company Site</span>
-                            <Icon name="arrow" className="h-4 w-4" />
-                          </a>
-                        ) : null}
+  <div className="flex w-full flex-col gap-1.5 sm:w-auto">
+    <button
+      type="button"
+      disabled={checkingApplyId === currentJob.id}
+      onPointerDown={(event) => event.stopPropagation()}
+      onPointerUp={(event) => event.stopPropagation()}
+      onClick={() => void handleSafeApply(currentJob, applyHref)}
+      className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#2f6497] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#244e77] active:scale-[0.98] disabled:opacity-60 sm:w-auto"
+    >
+      <span>
+        {checkingApplyId === currentJob.id
+          ? "Checking..."
+          : "Apply on Company Site"}
+      </span>
+      <Icon name="arrow" className="h-4 w-4" />
+    </button>
+    {applyError ? (
+      <p className="text-xs font-medium text-red-600">{applyError}</p>
+    ) : null}
+  </div>
+) : null}
                       </div>
                     </div>
                   </div>
