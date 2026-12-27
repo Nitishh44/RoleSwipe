@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Icon } from "@/app/components/Icon";
 import type { SavedJobDTO, SavedJobStatus } from "@/lib/roleswipe/types";
 import {
@@ -89,14 +89,21 @@ function StatusPipelineBar({ status }: { status: SavedJobStatus }) {
   );
 }
 
+type AutoApplyStatusInfo = {
+  status: string;
+  reason: string | null;
+};
+
 type SavedJobCardProps = {
   saved: SavedJobDTO;
   onUpdateSavedJob: (jobId: string, patch: SavedJobPatch) => Promise<boolean>;
   onRemoveSavedJob: (jobId: string) => Promise<boolean>;
   onStartApply?: (job: { id: string; title: string; company: string }) => void;
+  autoApplyStatus?: AutoApplyStatusInfo;
+  onAutoApplyQueued?: (jobId: string, status: string) => void;
 };
 
-function SavedJobCard({ saved, onUpdateSavedJob, onRemoveSavedJob, onStartApply }: SavedJobCardProps) {
+function SavedJobCard({ saved, onUpdateSavedJob, onRemoveSavedJob, onStartApply, autoApplyStatus, onAutoApplyQueued, }: SavedJobCardProps) {
   const [expanded, setExpanded] = useState(false);
   const [statusBusy, setStatusBusy] = useState(false);
   const [saveBusy, setSaveBusy] = useState(false);
@@ -215,6 +222,7 @@ function SavedJobCard({ saved, onUpdateSavedJob, onRemoveSavedJob, onStartApply 
       }
 
       setQueueMessage("Added to Auto-Apply");
+      onAutoApplyQueued?.(saved.jobId, "QUEUED");
     } catch {
       setApplyError("Could not reach auto-apply queue. Please try again.");
     } finally {
@@ -242,6 +250,21 @@ function SavedJobCard({ saved, onUpdateSavedJob, onRemoveSavedJob, onStartApply 
             >
               {statusMeta.label}
             </span>
+            {autoApplyStatus ? (
+              <span
+                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                  autoApplyStatus.status === "QUEUED"
+                    ? "border-[#bfe2cf] bg-[#eefaf3] text-[#267050]"
+                    : autoApplyStatus.status === "EXPIRED"
+                      ? "border-[#f0dcd7] bg-[#fff5f3] text-[#9b4a43]"
+                      : "border-[#e7ddd6] bg-[#fbf9f6] text-[#6a625c]"
+                }`}
+              >
+                {autoApplyStatus.status === "QUEUED"
+                  ? "Auto-Apply: Queued"
+                  : `Auto-Apply: ${autoApplyStatus.status}`}
+              </span>
+            ) : null}
           </div>
 
           <h2 className="mt-2.5 font-serif text-xl text-[#292725] sm:text-2xl">
