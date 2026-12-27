@@ -214,7 +214,7 @@ function SavedJobCard({ saved, onUpdateSavedJob, onRemoveSavedJob, onStartApply 
         return;
       }
 
-      setQueueMessage("Queued for auto-apply");
+      setQueueMessage("Added to Auto-Apply");
     } catch {
       setApplyError("Could not reach auto-apply queue. Please try again.");
     } finally {
@@ -417,7 +417,7 @@ function SavedJobCard({ saved, onUpdateSavedJob, onRemoveSavedJob, onStartApply 
                  onClick={() => void handleQueueAutoApply()}
                  className="inline-flex min-h-[42px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#2f6497] bg-white px-4 py-2.5 text-sm font-semibold text-[#2f6497] transition hover:bg-[#f2f6fa] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
                >
-                 <span>{queueBusy ? "Queueing..." : "Queue Auto-Apply"}</span>
+                 <span>{queueBusy ? "Applying..." : "Auto-Apply"}</span>
                </button>
                <button
                  type="button"

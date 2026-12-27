@@ -25,6 +25,19 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const candidateId = resolved.value.candidate.id;
+  const candidate = resolved.value.candidate;
+
+  if (!candidate.resumeFileUrl.trim()) {
+    return jsonNoStore(
+      {
+        queued: false,
+        reason: "MISSING_RESUME",
+        message:
+          "Please upload your resume in your profile before using Auto-Apply.",
+      },
+      400,
+    );
+  }
 
   try {
     const eligibility = await checkAutoApplyEligibility(candidateId, jobId);
