@@ -108,6 +108,8 @@ function SavedJobCard({ saved, onUpdateSavedJob, onRemoveSavedJob, onStartApply 
   const [copied, setCopied] = useState(false);
   const [checkingApply, setCheckingApply] = useState(false);
   const [applyError, setApplyError] = useState<string | null>(null);
+  const [queueBusy, setQueueBusy] = useState(false);
+  const [queueMessage, setQueueMessage] = useState<string | null>(null);
 
   const scoreTone = getScoreTone(saved.job.insight.matchScore);
   const statusMeta = SAVED_STATUS_META[saved.status];
@@ -188,6 +190,35 @@ function SavedJobCard({ saved, onUpdateSavedJob, onRemoveSavedJob, onStartApply 
       setApplyError("Could not verify job status. Please try again.");
     } finally {
       setCheckingApply(false);
+    }
+  }
+  async function handleQueueAutoApply() {
+    setQueueBusy(true);
+    setQueueMessage(null);
+    setApplyError(null);
+    try {
+      const res = await fetch("/api/roleswipe/auto-apply/queue", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jobId: saved.jobId }),
+      });
+      const data = (await res.json()) as {
+        queued?: boolean;
+        message?: string;
+      };
+
+      if (!res.ok || !data.queued) {
+        setApplyError(
+          data.message ?? "Could not queue this job for auto-apply.",
+        );
+        return;
+      }
+
+      setQueueMessage("Queued for auto-apply");
+    } catch {
+      setApplyError("Could not reach auto-apply queue. Please try again.");
+    } finally {
+      setQueueBusy(false);
     }
   }
 
@@ -379,17 +410,32 @@ function SavedJobCard({ saved, onUpdateSavedJob, onRemoveSavedJob, onStartApply 
 
          {applyHref ? (
            <div className="flex w-full flex-col gap-1.5 sm:w-auto sm:items-end">
-             <button
-               type="button"
-               disabled={checkingApply}
-               onClick={() => void handleSafeApply(applyHref)}
-               className="inline-flex min-h-[42px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#2f6497] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#244e77] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
-             >
-               <span>
-                 {checkingApply ? "Checking..." : "Apply on Company Site"}
-               </span>
-               <Icon name="arrow" className="h-4 w-4" />
-             </button>
+             <div className="flex flex-col gap-2 sm:flex-row">
+               <button
+                 type="button"
+                 disabled={queueBusy || checkingApply}
+                 onClick={() => void handleQueueAutoApply()}
+                 className="inline-flex min-h-[42px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#2f6497] bg-white px-4 py-2.5 text-sm font-semibold text-[#2f6497] transition hover:bg-[#f2f6fa] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+               >
+                 <span>{queueBusy ? "Queueing..." : "Queue Auto-Apply"}</span>
+               </button>
+               <button
+                 type="button"
+                 disabled={checkingApply || queueBusy}
+                 onClick={() => void handleSafeApply(applyHref)}
+                 className="inline-flex min-h-[42px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#2f6497] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#244e77] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+               >
+                 <span>
+                   {checkingApply ? "Checking..." : "Apply on Company Site"}
+                 </span>
+                 <Icon name="arrow" className="h-4 w-4" />
+               </button>
+             </div>
+             {queueMessage ? (
+               <p className="text-xs font-medium text-[#267050]">
+                 {queueMessage}
+               </p>
+             ) : null}
              {applyError ? (
                <p className="text-xs font-medium text-[#b43c4a]">
                  {applyError}
