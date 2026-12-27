@@ -30,6 +30,7 @@ export type NormalizedLiveJob = {
   applyUrl: string;
   source: "ATS_SYNC";
   postedAt: Date | null;
+  expiresAt?: Date | null;
 };
 
 /**
@@ -757,6 +758,7 @@ export function parseJSearchJobs(
       job_state?: string | null;
       job_country?: string | null;
       job_posted_at_datetime_utc?: string | null;
+      job_offer_expiration_datetime_utc?: string | null;
     };
     if (!raw.job_id || !raw.job_title) continue;
 
@@ -775,6 +777,8 @@ export function parseJSearchJobs(
 
     const applyUrl = safeHttpUrl(raw.job_apply_link);
     if (!applyUrl) continue;
+    const expiresAt = parseSafeDate(raw.job_offer_expiration_datetime_utc);
+    if (expiresAt && expiresAt.getTime() <= Date.now()) continue;
 
     jobs.push({
       externalId: `jsearch:${board.slug}:${raw.job_id}`,
@@ -805,6 +809,7 @@ export function parseJSearchJobs(
       applyUrl,
       source: "ATS_SYNC",
       postedAt: parseSafeDate(raw.job_posted_at_datetime_utc),
+      expiresAt,
     });
   }
 

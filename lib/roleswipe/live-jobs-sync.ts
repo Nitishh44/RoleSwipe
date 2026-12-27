@@ -162,6 +162,7 @@ async function syncSingleBoard(
         source: "ATS_SYNC" as const,
         isActive: true,
         postedAt: job.postedAt,
+        expiresAt: job.expiresAt ?? null,
         lastSeenAt: new Date(),
       };
 
