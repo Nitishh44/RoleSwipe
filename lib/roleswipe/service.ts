@@ -196,6 +196,7 @@ function sanitizeApplyUrl(raw: string | undefined): string {
 function visibleJobsWhere(_candidateId: string): Prisma.JobRoleWhereInput {
   return {
     isActive: true,
+    OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
   };
 }
 

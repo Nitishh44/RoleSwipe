@@ -215,6 +215,8 @@ model JobRole {
   source               JobSource @default(CURATED)
   isActive             Boolean   @default(true)
   postedAt             DateTime?
+  expiresAt            DateTime?
+  lastSeenAt           DateTime?
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 

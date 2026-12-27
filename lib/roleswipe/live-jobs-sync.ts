@@ -162,6 +162,7 @@ async function syncSingleBoard(
         source: "ATS_SYNC" as const,
         isActive: true,
         postedAt: job.postedAt,
+        lastSeenAt: new Date(),
       };
 
       await prisma.jobRole.upsert({
@@ -244,12 +245,19 @@ export async function syncLiveJobs(options?: {
     results.push(...chunkResults);
   }
   if (!dryRun) {
-    const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const now = new Date();
+    const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+    const fourteenDaysAgo = new Date(now.getTime() - 14 * 24 * 60 * 60 * 1000);
+
     await prisma.jobRole.updateMany({
       where: {
         source: "ATS_SYNC",
         isActive: true,
-        postedAt: { lt: thirtyDaysAgo },
+        OR: [
+          { postedAt: { lt: thirtyDaysAgo } },
+          { expiresAt: { lt: now } },
+          { lastSeenAt: { lt: fourteenDaysAgo } },
+        ],
       },
       data: { isActive: false },
     });
