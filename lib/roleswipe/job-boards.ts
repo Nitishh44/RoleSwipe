@@ -463,7 +463,7 @@ export function getBoardApiUrl(board: LiveJobBoardConfig): string {
     const query = encodeURIComponent(
       "software developer OR frontend OR full stack fresher India",
     );
-    return `https://jsearch.p.rapidapi.com/search?query=${query}&page=1&num_pages=2&country=in&date_posted=week`;
+    return `https://jsearch.p.rapidapi.com/search-v2?query=${query}&page=1&num_pages=2&country=in&date_posted=week`;
   }
   return `https://api.lever.co/v0/postings/${encodedSlug}?mode=json`;
 }
