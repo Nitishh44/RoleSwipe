@@ -347,7 +347,7 @@ export function DiscoverView({
           <p className="text-[11px] font-semibold tracking-[0.16em] text-[#b47b76] uppercase">
             Discover Roles
           </p>
-          <h1 className="mt-1 font-serif text-3xl tracking-tight text-[#292725] sm:text-4xl">
+          <h1 className="mt-1 font-serif text-2xl leading-tight tracking-tight text-[#292725] sm:text-4xl">
             Swipe fresher-ready openings
           </h1>
           <p className="mt-1 text-sm text-[#7f7872]">
@@ -355,7 +355,7 @@ export function DiscoverView({
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 self-start sm:self-auto">
+        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
           <div className="rounded-xl border border-[#eee5df] bg-white px-3.5 py-2 text-right shadow-[0_6px_18px_rgb(91_72_61_/_4%)]">
             <p className="font-serif text-xl leading-none text-[#292725]">
               {loading ? "…" : jobs.length}
