@@ -85,3 +85,37 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 }
+export async function GET(request: Request): Promise<Response> {
+  const resolved = await resolveCandidateFromRequest(request);
+  if (!resolved.ok) {
+    return resolved.response;
+  }
+
+  try {
+    const attempts = await prisma.autoApplyAttempt.findMany({
+      where: { candidateId: resolved.value.candidate.id },
+      orderBy: { updatedAt: "desc" },
+      include: {
+        job: {
+          select: {
+            id: true,
+            title: true,
+            company: true,
+            location: true,
+            workMode: true,
+            applyUrl: true,
+            expiresAt: true,
+            isActive: true,
+          },
+        },
+      },
+    });
+
+    return jsonNoStore({ attempts }, 200);
+  } catch (error) {
+    return handleRoleSwipeError(
+      "GET /api/roleswipe/auto-apply/queue",
+      error,
+    );
+  }
+}
