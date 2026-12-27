@@ -32,6 +32,7 @@ type DiscoverViewProps = {
   onUndo: () => void;
   onReset: () => void;
   onOpenPasteJd?: () => void;
+  onStartApply?: (job: JobCardDTO) => void;
 };
 
 const WORK_MODE_OPTIONS: Array<{ value: WorkModeFilter; label: string }> = [
@@ -69,6 +70,7 @@ export function DiscoverView({
   onUndo,
   onReset,
   onOpenPasteJd,
+  onStartApply,
 }: DiscoverViewProps) {
   const [dragX, setDragX] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
@@ -547,6 +549,7 @@ export function DiscoverView({
                             rel="noopener noreferrer"
                             onPointerDown={(event) => event.stopPropagation()}
                             onPointerUp={(event) => event.stopPropagation()}
+                            onClick={() => onStartApply?.(currentJob)}
                             className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#2f6497] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#244e77] active:scale-[0.98] sm:w-auto"
                           >
                             <span>Apply on Company Site</span>

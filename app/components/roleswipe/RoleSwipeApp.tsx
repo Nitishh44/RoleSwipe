@@ -32,6 +32,13 @@ type SavedJobPatch = {
   notes?: string;
   outreachDraft?: string;
 };
+const PENDING_APPLY_KEY = "roleswipe_pending_apply";
+
+type PendingApplyJob = {
+  id: string;
+  title: string;
+  company: string;
+};
 
 type NavItem = {
   id: RoleSwipeTab;
@@ -107,6 +114,70 @@ useEffect(() => {
   const [authModalMode, setAuthModalMode] = useState<AuthMode>("login");
   const [authBusy, setAuthBusy] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
+  const [pendingApply, setPendingApply] = useState<{
+  id: string;
+  title: string;
+  company: string;
+} | null>(null);
+
+const handleStartApply = useCallback(
+  (job: { id: string; title: string; company: string }) => {
+    try {
+      localStorage.setItem(
+        "roleswipe_pending_apply",
+        JSON.stringify({ id: job.id, title: job.title, company: job.company }),
+      );
+    } catch {}
+  },
+  [],
+);
+
+const clearPendingApply = useCallback(() => {
+  setPendingApply(null);
+  try {
+    localStorage.removeItem("roleswipe_pending_apply");
+  } catch {}
+}, []);
+
+useEffect(() => {
+  function checkPendingApply() {
+    if (document.visibilityState !== "visible") return;
+    try {
+      const raw = localStorage.getItem("roleswipe_pending_apply");
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed?.id && parsed?.title) setPendingApply(parsed);
+    } catch {
+      localStorage.removeItem("roleswipe_pending_apply");
+    }
+  }
+  document.addEventListener("visibilitychange", checkPendingApply);
+  window.addEventListener("focus", checkPendingApply);
+  return () => {
+    document.removeEventListener("visibilitychange", checkPendingApply);
+    window.removeEventListener("focus", checkPendingApply);
+  };
+}, []);
+
+async function handleConfirmApplied() {
+  if (!pendingApply) return;
+  const target = pendingApply;
+  clearPendingApply();
+  const alreadySaved = savedJobs.some((item) => item.jobId === target.id);
+  if (!alreadySaved) {
+    await fetch("/api/roleswipe/swipe", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jobId: target.id, action: "SAVE" }),
+    }).catch(() => undefined);
+  }
+  const ok = await handleUpdateSavedJob(target.id, { status: "APPLIED" });
+  if (ok) {
+    await Promise.all([refreshSaved(), fetchDashboard().catch(() => undefined)]);
+    showToast(`Marked ${target.title} as Applied`, "success");
+  }
+}
 
   const filtersInitialized = useRef(false);
   const toastTimerRef = useRef<number | null>(null);
@@ -1022,6 +1093,7 @@ useEffect(() => {
 
               {activeTab === "discover" ? (
                 <DiscoverView
+                  onStartApply={handleStartApply}
                   jobs={jobs}
                   loading={jobsLoading}
                   busy={swipeBusy}
@@ -1155,6 +1227,34 @@ useEffect(() => {
           }
         />
       ) : null}
+
+      {pendingApply ? (
+  <div className="fixed right-4 bottom-20 z-50 w-[min(360px,calc(100vw-2rem))] rounded-2xl border border-[#ece2db] bg-white p-4 shadow-[0_18px_40px_rgb(41_39_37_/_16%)] md:right-6 md:bottom-6">
+    <p className="text-[11px] font-semibold tracking-[0.14em] text-[#b47b76] uppercase">
+      Application check-in
+    </p>
+    <p className="mt-1 text-sm font-semibold text-[#292725]">
+      Did you apply to {pendingApply.title}?
+    </p>
+    <p className="text-xs text-[#7f7872]">{pendingApply.company}</p>
+    <div className="mt-3 flex items-center gap-2">
+      <button
+        type="button"
+        onClick={() => void handleConfirmApplied()}
+        className="flex-1 cursor-pointer rounded-xl bg-[#267050] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#1e5a40]"
+      >
+        Yes, mark Applied
+      </button>
+      <button
+        type="button"
+        onClick={clearPendingApply}
+        className="cursor-pointer rounded-xl border border-[#e7ddd6] bg-[#fbf9f6] px-3 py-2 text-xs font-semibold text-[#5b534d] transition hover:bg-[#f2ece7]"
+      >
+        Not yet
+      </button>
+    </div>
+  </div>
+) : null}
 
       {/* Toast */}
       {toast ? (
