@@ -2,7 +2,7 @@
   "regions": ["syd1"],
   "crons": [
     {
-      "path": "/api/cron/sync-jobs",
+      "path": "/api/roleswipe/jobs/sync",
       "schedule": "0 3 * * *"
     }
   ]
