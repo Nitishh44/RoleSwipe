@@ -106,6 +106,8 @@ function SavedJobCard({ saved, onUpdateSavedJob, onRemoveSavedJob, onStartApply 
   const [feedback, setFeedback] = useState<string | null>(null);
   const [removeError, setRemoveError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [checkingApply, setCheckingApply] = useState(false);
+  const [applyError, setApplyError] = useState<string | null>(null);
 
   const scoreTone = getScoreTone(saved.job.insight.matchScore);
   const statusMeta = SAVED_STATUS_META[saved.status];
@@ -152,6 +154,40 @@ function SavedJobCard({ saved, onUpdateSavedJob, onRemoveSavedJob, onStartApply 
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
       setCopied(false);
+    }
+  }
+  async function handleSafeApply(href: string) {
+    setApplyError(null);
+    setCheckingApply(true);
+    try {
+      const res = await fetch("/api/roleswipe/auto-apply/check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jobId: saved.jobId }),
+      });
+      const data = (await res.json()) as {
+        eligible?: boolean;
+        message?: string;
+        job?: { applyUrl?: string };
+      };
+
+      if (!res.ok || !data.eligible) {
+        setApplyError(
+          data.message ?? "This job is no longer accepting applications.",
+        );
+        return;
+      }
+
+      onStartApply?.({
+        id: saved.jobId,
+        title: saved.job.title,
+        company: saved.job.company,
+      });
+      window.open(data.job?.applyUrl ?? href, "_blank", "noopener,noreferrer");
+    } catch {
+      setApplyError("Could not verify job status. Please try again.");
+    } finally {
+      setCheckingApply(false);
     }
   }
 
@@ -342,22 +378,24 @@ function SavedJobCard({ saved, onUpdateSavedJob, onRemoveSavedJob, onStartApply 
          </div>
 
          {applyHref ? (
-           <a
-             href={applyHref}
-             target="_blank"
-             rel="noopener noreferrer"
-             onClick={() =>
-  onStartApply?.({
-    id: saved.jobId,
-    title: saved.job.title,
-    company: saved.job.company,
-  })
-}
-             className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl bg-[#2f6497] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#244e77] active:scale-[0.98] sm:w-auto"
-           >
-             <span>Apply on Company Site</span>
-             <Icon name="arrow" className="h-4 w-4" />
-           </a>
+           <div className="flex w-full flex-col gap-1.5 sm:w-auto sm:items-end">
+             <button
+               type="button"
+               disabled={checkingApply}
+               onClick={() => void handleSafeApply(applyHref)}
+               className="inline-flex min-h-[42px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#2f6497] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#244e77] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+             >
+               <span>
+                 {checkingApply ? "Checking..." : "Apply on Company Site"}
+               </span>
+               <Icon name="arrow" className="h-4 w-4" />
+             </button>
+             {applyError ? (
+               <p className="text-xs font-medium text-[#b43c4a]">
+                 {applyError}
+               </p>
+             ) : null}
+           </div>
          ) : null}
        </div>
      </div>
