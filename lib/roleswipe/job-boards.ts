@@ -463,7 +463,7 @@ export function getBoardApiUrl(board: LiveJobBoardConfig): string {
     const query = encodeURIComponent(
       "software developer OR frontend OR full stack fresher India",
     );
-    return `https://jsearch.p.rapidapi.com/search?query=${query}&page=1&num_pages=2&date_posted=week`;
+    return `https://jsearch.p.rapidapi.com/search?query=${query}&page=1&num_pages=2&country=in&date_posted=week`;
   }
   return `https://api.lever.co/v0/postings/${encodedSlug}?mode=json`;
 }
@@ -728,12 +728,22 @@ export function parseJSearchJobs(
   board: LiveJobBoardConfig,
 ): { rawCount: number; jobs: NormalizedLiveJob[] } {
   const record = payload as { data?: unknown } | null;
-  if (!record || !Array.isArray(record.data)) {
-    throw new Error("Invalid JSearch response: missing data array");
+
+  const dataField = record?.data;
+  const items = Array.isArray(dataField)
+    ? dataField
+    : dataField &&
+        typeof dataField === "object" &&
+        Array.isArray((dataField as { jobs?: unknown }).jobs)
+      ? (dataField as { jobs: unknown[] }).jobs
+      : null;
+
+  if (!items) {
+    throw new Error("Invalid JSearch response: missing data.jobs array");
   }
 
   const jobs: NormalizedLiveJob[] = [];
-  for (const item of record.data) {
+  for (const item of items) {
     if (!item || typeof item !== "object") continue;
     const raw = item as {
       job_id?: string;
@@ -798,5 +808,5 @@ export function parseJSearchJobs(
     });
   }
 
-  return { rawCount: record.data.length, jobs };
+  return { rawCount: items.length, jobs };
 }
