@@ -26,6 +26,7 @@ type SavedJobsViewProps = {
   onUpdateSavedJob: (jobId: string, patch: SavedJobPatch) => Promise<boolean>;
   onRemoveSavedJob: (jobId: string) => Promise<boolean>;
   onGoToDiscover: () => void;
+  onStartApply?: (job: { id: string; title: string; company: string }) => void;
 };
 
 function safeExternalUrl(raw: string): string | null {
@@ -92,9 +93,10 @@ type SavedJobCardProps = {
   saved: SavedJobDTO;
   onUpdateSavedJob: (jobId: string, patch: SavedJobPatch) => Promise<boolean>;
   onRemoveSavedJob: (jobId: string) => Promise<boolean>;
+  onStartApply?: (job: { id: string; title: string; company: string }) => void;
 };
 
-function SavedJobCard({ saved, onUpdateSavedJob, onRemoveSavedJob,}: SavedJobCardProps) {
+function SavedJobCard({ saved, onUpdateSavedJob, onRemoveSavedJob, onStartApply }: SavedJobCardProps) {
   const [expanded, setExpanded] = useState(false);
   const [statusBusy, setStatusBusy] = useState(false);
   const [saveBusy, setSaveBusy] = useState(false);
@@ -344,6 +346,13 @@ function SavedJobCard({ saved, onUpdateSavedJob, onRemoveSavedJob,}: SavedJobCar
              href={applyHref}
              target="_blank"
              rel="noopener noreferrer"
+             onClick={() =>
+  onStartApply?.({
+    id: saved.jobId,
+    title: saved.job.title,
+    company: saved.job.company,
+  })
+}
              className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl bg-[#2f6497] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#244e77] active:scale-[0.98] sm:w-auto"
            >
              <span>Apply on Company Site</span>
@@ -369,6 +378,7 @@ export function SavedJobsView({
   onUpdateSavedJob,
   onGoToDiscover,
   onRemoveSavedJob,
+  onStartApply,
 }: SavedJobsViewProps) {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
 
@@ -488,6 +498,7 @@ export function SavedJobsView({
               saved={saved}
               onUpdateSavedJob={onUpdateSavedJob}
               onRemoveSavedJob={onRemoveSavedJob}
+              onStartApply={onStartApply}
             />
           ))}
         </div>

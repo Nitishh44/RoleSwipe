@@ -1118,6 +1118,7 @@ async function handleConfirmApplied() {
                   loading={savedLoading}
                   onUpdateSavedJob={handleUpdateSavedJob}
                   onRemoveSavedJob={handleRemoveSavedJob}
+                  onStartApply={handleStartApply}
                   onGoToDiscover={() => handleNavigate("discover")}
                 />
               ) : null}
