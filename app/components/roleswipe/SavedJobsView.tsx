@@ -265,6 +265,11 @@ function SavedJobCard({ saved, onUpdateSavedJob, onRemoveSavedJob, onStartApply,
                   : `Auto-Apply: ${autoApplyStatus.status}`}
               </span>
             ) : null}
+            {autoApplyStatus?.reason ? (
+            <p className="mt-1.5 rounded-lg border border-[#eee5df] bg-[#fbf9f6] px-2.5 py-1.5 text-xs text-[#5e554f]">
+              {autoApplyStatus.reason}
+            </p>
+          ) : null}
           </div>
 
           <h2 className="mt-2.5 font-serif text-xl text-[#292725] sm:text-2xl">
@@ -488,6 +493,66 @@ export function SavedJobsView({
   onStartApply,
 }: SavedJobsViewProps) {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
+  const [autoApplyMap, setAutoApplyMap] = useState<
+    Record<string, { status: string; reason: string | null }>
+  >({});
+  const [runBusy, setRunBusy] = useState(false);
+  const [runFeedback, setRunFeedback] = useState<string | null>(null);
+
+  async function refreshAutoApplyStatuses() {
+    const res = await fetch("/api/roleswipe/auto-apply/queue", {
+      cache: "no-store",
+    });
+    if (!res.ok) return;
+    const data = (await res.json()) as {
+      attempts?: Array<{
+        jobId?: string;
+        status?: string;
+        reason?: string | null;
+      }>;
+    };
+    if (!Array.isArray(data.attempts)) return;
+
+    const next: Record<string, { status: string; reason: string | null }> = {};
+    for (const a of data.attempts) {
+      if (a.jobId && a.status) {
+        next[a.jobId] = { status: a.status, reason: a.reason ?? null };
+      }
+    }
+    setAutoApplyMap(next);
+  }
+
+  useEffect(() => {
+    void refreshAutoApplyStatuses();
+  }, []);
+
+  async function handleRunAutoApply() {
+    setRunBusy(true);
+    setRunFeedback(null);
+    try {
+      const res = await fetch("/api/roleswipe/auto-apply/run", {
+        method: "POST",
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        processed?: number;
+        succeeded?: number;
+        failed?: number;
+      };
+      if (!res.ok || !data.ok) {
+        setRunFeedback("Could not run Auto-Apply.");
+        return;
+      }
+      await refreshAutoApplyStatuses();
+      setRunFeedback(
+        `Processed ${data.processed ?? 0}: ${data.succeeded ?? 0} submitted, ${data.failed ?? 0} failed.`,
+      );
+    } catch {
+      setRunFeedback("Error running Auto-Apply.");
+    } finally {
+      setRunBusy(false);
+    }
+  }
 
   const countsByStatus: Record<SavedJobStatus, number> = {
     SAVED: 0,
@@ -520,9 +585,24 @@ export function SavedJobsView({
           </p>
         </div>
 
-        <span className="self-start rounded-xl border border-[#eee5df] bg-white px-3.5 py-2 text-xs font-semibold text-[#645b54] sm:self-auto">
-          {savedJobs.length} total saved
-        </span>
+        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+          <span className="rounded-xl border border-[#eee5df] bg-white px-3.5 py-2 text-xs font-semibold text-[#645b54]">
+            {savedJobs.length} total saved
+          </span>
+          <button
+            type="button"
+            disabled={runBusy}
+            onClick={() => void handleRunAutoApply()}
+            className="cursor-pointer rounded-xl bg-[#2f6497] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#244e77] disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {runBusy ? "Running…" : "Run Auto-Apply"}
+          </button>
+          {runFeedback ? (
+            <span className="text-xs font-medium text-[#267050]">
+              {runFeedback}
+            </span>
+          ) : null}
+        </div>
       </div>
 
       {/* Status filter pills */}
@@ -606,6 +686,13 @@ export function SavedJobsView({
               onUpdateSavedJob={onUpdateSavedJob}
               onRemoveSavedJob={onRemoveSavedJob}
               onStartApply={onStartApply}
+              autoApplyStatus={autoApplyMap[saved.jobId]}
+              onAutoApplyQueued={(jobId, status) =>
+                setAutoApplyMap((prev) => ({
+                  ...prev,
+                  [jobId]: { status, reason: prev[jobId]?.reason ?? null },
+                }))
+              }
             />
           ))}
         </div>
