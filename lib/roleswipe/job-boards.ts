@@ -651,6 +651,7 @@ export function parseLeverJobs(
 
   return { rawCount: payload.length, jobs };
 }
+
 export function parseRemotiveJobs(
   payload: unknown,
   board: LiveJobBoardConfig,
@@ -659,6 +660,9 @@ export function parseRemotiveJobs(
   if (!record || !Array.isArray(record.jobs)) {
     throw new Error("Invalid Remotive response: missing jobs array");
   }
+
+  const MAX_GLOBAL_REMOTIVE = 10; // ~20% global remote cap
+  let globalAdded = 0;
 
   const jobs: NormalizedLiveJob[] = [];
   for (const item of record.jobs) {
@@ -678,9 +682,12 @@ export function parseRemotiveJobs(
     if (!raw.id || !raw.title) continue;
 
     const locationText = raw.candidate_required_location?.trim() || "Remote";
-    const isGlobalOrIndia =
-      /worldwide|anywhere|india|global|apac|asia/i.test(locationText);
-    if (!isGlobalOrIndia) continue;
+    const isIndia = INDIA_LOCATION_REGEX.test(locationText);
+    const isGlobal = /worldwide|anywhere|global|apac|asia/i.test(locationText);
+
+    if (!isIndia) {
+      if (!isGlobal || globalAdded >= MAX_GLOBAL_REMOTIVE) continue;
+    }
 
     const title = raw.title.trim().slice(0, MAX_TITLE_LENGTH);
     if (!isRelevantRoleTitle(title)) continue;
@@ -719,6 +726,8 @@ export function parseRemotiveJobs(
       source: "ATS_SYNC",
       postedAt: parseSafeDate(raw.publication_date),
     });
+
+    if (!isIndia) globalAdded++;
   }
 
   return { rawCount: record.jobs.length, jobs };
@@ -767,6 +776,7 @@ export function parseJSearchJobs(
     );
     const locationText =
       locationParts.join(", ") || (raw.job_is_remote ? "Remote (India)" : "India");
+      if (raw.job_country && !/^(in|india)$/i.test(raw.job_country.trim())) continue;
 
     const title = raw.job_title.trim().slice(0, MAX_TITLE_LENGTH);
     if (!isRelevantRoleTitle(title)) continue;
