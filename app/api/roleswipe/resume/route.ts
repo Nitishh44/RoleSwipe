@@ -30,13 +30,31 @@ function toHeaderFileName(raw: string): string {
 }
 
 export async function GET(request: Request): Promise<Response> {
-  const resolved = await resolveCandidateFromRequest(request);
-  if (!resolved.ok) {
-    return resolved.response;
+  const url = new URL(request.url);
+  const workerKeyHeader = request.headers.get("x-worker-api-key");
+  const expectedWorkerKey = process.env.WORKER_API_KEY?.trim();
+  const workerCandidateId = url.searchParams.get("candidateId")?.trim();
+
+  let candidateId: string;
+
+  if (expectedWorkerKey && workerKeyHeader === expectedWorkerKey) {
+    if (!workerCandidateId) {
+      return jsonNoStore(
+        { error: "Missing candidateId query param for worker request." },
+        400,
+      );
+    }
+    candidateId = workerCandidateId;
+  } else {
+    const resolved = await resolveCandidateFromRequest(request);
+    if (!resolved.ok) {
+      return resolved.response;
+    }
+    candidateId = resolved.value.candidate.id;
   }
 
   try {
-    const keys = await getCandidateStorageKeys(resolved.value.candidate.id);
+    const keys = await getCandidateStorageKeys(candidateId);
     if (!keys?.resumeStorageKey) {
       return jsonNoStore({ error: "No resume PDF uploaded." }, 404);
     }
@@ -46,7 +64,6 @@ export async function GET(request: Request): Promise<Response> {
       return jsonNoStore({ error: "Resume file not found." }, 404);
     }
 
-    const url = new URL(request.url);
     const disposition =
       url.searchParams.get("download") === "1" ? "attachment" : "inline";
     const fileName = toHeaderFileName(keys.resumeFileName || "resume.pdf");
