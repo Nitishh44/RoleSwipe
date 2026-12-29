@@ -774,10 +774,13 @@ export function parseJSearchJobs(
     const locationParts = [raw.job_city, raw.job_state, raw.job_country].filter(
       (part): part is string => Boolean(part && part.trim()),
     );
+    const country = raw.job_country?.trim() ?? "";
+    const hasExplicitIndiaCountry = /^(in|india)$/i.test(country);
     const locationText =
       locationParts.join(", ") || (raw.job_is_remote ? "Remote (India)" : "India");
-      if (raw.job_country && !/^(in|india)$/i.test(raw.job_country.trim())) continue;
 
+    if (country && !hasExplicitIndiaCountry) continue;
+    if (!hasExplicitIndiaCountry && !INDIA_LOCATION_REGEX.test(locationText)) continue;
     const title = raw.job_title.trim().slice(0, MAX_TITLE_LENGTH);
     if (!isRelevantRoleTitle(title)) continue;
 

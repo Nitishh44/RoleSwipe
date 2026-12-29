@@ -124,16 +124,16 @@ export async function runAutoApplyWorker(limit = 5): Promise<WorkerRunResult> {
       company: attempt.job.company,
     };
 
-    // 4. Route submission by ATS provider
-    let finalStatus: "SUBMITTED" | "SKIPPED" = "SUBMITTED";
-    let reason = `ATS detected: ${atsProvider}. Payload validated and ready.`;
+    // 4. Honest status — never mark SUBMITTED without a real confirmed submission
+    const finalStatus: "FAILED" = "FAILED";
+    let reason = "";
 
     if (atsProvider === "GREENHOUSE") {
-      reason = "Greenhouse ATS detected — payload structured (API key required for live POST).";
+      reason = "Manual action needed — Greenhouse live POST requires API key or Playwright worker.";
     } else if (atsProvider === "LEVER") {
-      reason = "Lever ATS detected — payload structured (posting token required for live POST).";
+      reason = "Manual action needed — Lever live POST requires posting token or Playwright worker.";
     } else {
-      reason = "External portal — payload validated; manual/browser apply URL saved.";
+      reason = "Manual action needed — external portal requires browser apply via company site.";
     }
 
     await prisma.autoApplyAttempt.update({
@@ -144,7 +144,7 @@ export async function runAutoApplyWorker(limit = 5): Promise<WorkerRunResult> {
       },
     });
 
-    result.succeeded += 1;
+    result.failed += 1;
     result.details.push({
       attemptId: attempt.id,
       jobId: attempt.jobId,
