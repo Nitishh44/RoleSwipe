@@ -56,7 +56,7 @@ enum AccountRole {
 model User {
   id        String      @id @default(cuid())
   email     String      @unique
-  password  String
+  password  String?
   role      AccountRole @default(CANDIDATE)
   createdAt DateTime    @default(now())
   updatedAt DateTime    @updatedAt

@@ -367,10 +367,10 @@ export async function loginWithEmailPassword(input: {
     },
   });
 
-  const hashToCheck = user ? user.password : await getDummyPasswordHash();
+  const hashToCheck = user?.password ? user.password : await getDummyPasswordHash();
   const passwordMatches = await verifyPassword(input.password, hashToCheck);
 
-  if (!user || !passwordMatches) {
+  if (!user || !user.password || !passwordMatches) {
     throw new AuthError(
       "INVALID_CREDENTIALS",
       "Invalid email or password.",
@@ -763,4 +763,224 @@ export async function resetPasswordWithToken(
 
     return { userId: record.userId };
   });
+}
+export async function loginOrSignupWithGoogle(input: {
+  email: string;
+  fullName?: string;
+  demoToken?: string | null;
+}): Promise<AuthResult> {
+  const email = normalizeEmail(input.email);
+  if (!isValidEmailFormat(email)) {
+    throw new AuthError(
+      "INVALID_EMAIL",
+      "Google account returned an invalid email address.",
+      400,
+    );
+  }
+
+  const providedName = sanitizeFullName(input.fullName);
+  const sessionToken = generateOpaqueToken();
+  const sessionTokenHash = hashAuthToken(sessionToken);
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + AUTH_SESSION_TTL_MS);
+  const demoTokenHash = parseOptionalDemoTokenHash(input.demoToken);
+
+  const result = await prisma.$transaction(async (tx) => {
+    let user = await tx.user.findUnique({
+      where: { email },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        companyProfile: { select: { companyName: true } },
+        createdAt: true,
+      },
+    });
+
+    let mergedGuestData = false;
+
+    if (!user) {
+      user = await tx.user.create({
+        data: {
+          email,
+          password: null,
+          role: "CANDIDATE",
+        },
+        select: {
+          id: true,
+          email: true,
+          role: true,
+          companyProfile: { select: { companyName: true } },
+          createdAt: true,
+        },
+      });
+
+      const demoSession = demoTokenHash
+        ? await tx.demoSession.findUnique({
+            where: { tokenHash: demoTokenHash },
+            include: {
+              candidateProfile: {
+                include: {
+                  swipes: { select: { id: true } },
+                  savedJobs: { select: { id: true } },
+                  matchInsights: { select: { id: true } },
+                },
+              },
+            },
+          })
+        : null;
+
+      const activeDemoSession =
+        demoSession && demoSession.expiresAt.getTime() > now.getTime()
+          ? demoSession
+          : null;
+
+      if (activeDemoSession?.candidateProfile) {
+        const guestCandidate = activeDemoSession.candidateProfile;
+        const guestCreatedJobCount = await tx.jobRole.count({
+          where: { createdByCandidateId: guestCandidate.id },
+        });
+        mergedGuestData = hasMeaningfulCandidateData(
+          guestCandidate,
+          guestCreatedJobCount,
+        );
+
+        const nextName =
+          providedName &&
+          (!guestCandidate.fullName.trim() ||
+            guestCandidate.fullName.trim() === DEFAULT_GUEST_NAME)
+            ? providedName
+            : guestCandidate.fullName;
+
+        await tx.candidateProfile.update({
+          where: { id: guestCandidate.id },
+          data: {
+            userId: user.id,
+            demoSessionId: null,
+            fullName: nextName,
+          },
+        });
+      } else {
+        await tx.candidateProfile.create({
+          data: {
+            userId: user.id,
+            fullName: providedName ?? "Candidate",
+          },
+        });
+      }
+
+      if (activeDemoSession) {
+        await tx.demoSession.deleteMany({
+          where: { id: activeDemoSession.id },
+        });
+      }
+    } else if (user.role === "CANDIDATE" && demoTokenHash) {
+      const demoSession = await tx.demoSession.findUnique({
+        where: { tokenHash: demoTokenHash },
+        include: {
+          candidateProfile: {
+            include: {
+              swipes: true,
+              savedJobs: true,
+              matchInsights: true,
+            },
+          },
+        },
+      });
+
+      const activeDemoSession =
+        demoSession && demoSession.expiresAt.getTime() > now.getTime()
+          ? demoSession
+          : null;
+
+      if (activeDemoSession?.candidateProfile) {
+        const guestCandidate = activeDemoSession.candidateProfile;
+        const guestCreatedJobCount = await tx.jobRole.count({
+          where: { createdByCandidateId: guestCandidate.id },
+        });
+        mergedGuestData = hasMeaningfulCandidateData(
+          guestCandidate,
+          guestCreatedJobCount,
+        );
+
+        const userCandidate = await tx.candidateProfile.findUnique({
+          where: { userId: user.id },
+          include: {
+            swipes: { select: { jobId: true } },
+            savedJobs: { select: { jobId: true } },
+            matchInsights: { select: { jobId: true } },
+          },
+        });
+
+        if (!userCandidate) {
+          await tx.candidateProfile.update({
+            where: { id: guestCandidate.id },
+            data: { userId: user.id, demoSessionId: null },
+          });
+        } else {
+          if (guestCreatedJobCount > 0) {
+            await tx.jobRole.updateMany({
+              where: { createdByCandidateId: guestCandidate.id },
+              data: { createdByCandidateId: userCandidate.id },
+            });
+          }
+
+          const existingSwipes = new Set(userCandidate.swipes.map((i) => i.jobId));
+          const newSwipes = guestCandidate.swipes
+            .filter((i) => !existingSwipes.has(i.jobId))
+            .map((i) => ({
+              candidateId: userCandidate.id,
+              jobId: i.jobId,
+              action: i.action,
+              skipReason: i.skipReason,
+            }));
+          if (newSwipes.length > 0) {
+            await tx.jobSwipe.createMany({ data: newSwipes, skipDuplicates: true });
+          }
+
+          const existingSaved = new Set(userCandidate.savedJobs.map((i) => i.jobId));
+          const newSaved = guestCandidate.savedJobs
+            .filter((i) => !existingSaved.has(i.jobId))
+            .map((i) => ({
+              candidateId: userCandidate.id,
+              jobId: i.jobId,
+              status: i.status,
+              notes: i.notes,
+              outreachDraft: i.outreachDraft,
+              appliedAt: i.appliedAt,
+            }));
+          if (newSaved.length > 0) {
+            await tx.savedJob.createMany({ data: newSaved, skipDuplicates: true });
+          }
+
+          await tx.candidateProfile.deleteMany({
+            where: { id: guestCandidate.id },
+          });
+        }
+      }
+
+      if (activeDemoSession) {
+        await tx.demoSession.deleteMany({
+          where: { id: activeDemoSession.id },
+        });
+      }
+    }
+
+    await tx.authSession.create({
+      data: {
+        userId: user.id,
+        tokenHash: sessionTokenHash,
+        expiresAt,
+      },
+    });
+
+    return { user, mergedGuestData };
+  });
+
+  return {
+    user: toAuthUserDTO(result.user),
+    token: sessionToken,
+    expiresAt,
+    mergedGuestData: result.mergedGuestData,
+  };
 }
