@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "@/app/components/Icon";
-import { LandingGate } from "./LandingGate";
 import type {
   CandidateProfileDTO,
   JobCardDTO,
@@ -31,13 +30,6 @@ type SavedJobPatch = {
   status?: SavedJobStatus;
   notes?: string;
   outreachDraft?: string;
-};
-const PENDING_APPLY_KEY = "roleswipe_pending_apply";
-
-type PendingApplyJob = {
-  id: string;
-  title: string;
-  company: string;
 };
 
 type NavItem = {
@@ -79,7 +71,7 @@ function buildJobsQuery(
 }
 
 export function RoleSwipeApp() {
-  const [activeTab, setActiveTab] = useState<RoleSwipeTab>("home");
+  const [activeTab, setActiveTab] = useState<RoleSwipeTab>("discover");
   const [booting, setBooting] = useState(true);
   const [bootError, setBootError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
@@ -93,13 +85,13 @@ export function RoleSwipeApp() {
   const [savedLoading, setSavedLoading] = useState(false);
   const [swipeBusy, setSwipeBusy] = useState(false);
   const jobsRef = useRef<JobCardDTO[]>([]);
-const pendingSwipeChainRef = useRef<Promise<void>>(Promise.resolve());
-const activeSwipesRef = useRef(0);
-const needsSavedRefreshRef = useRef(false);
+  const pendingSwipeChainRef = useRef<Promise<void>>(Promise.resolve());
+  const activeSwipesRef = useRef(0);
+  const needsSavedRefreshRef = useRef(false);
 
-useEffect(() => {
-  jobsRef.current = jobs;
-}, [jobs]);
+  useEffect(() => {
+    jobsRef.current = jobs;
+  }, [jobs]);
 
   const [workMode, setWorkMode] = useState<WorkModeFilter>("ALL");
   const [fresherOnly, setFresherOnly] = useState(false);
@@ -115,69 +107,10 @@ useEffect(() => {
   const [authBusy, setAuthBusy] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [pendingApply, setPendingApply] = useState<{
-  id: string;
-  title: string;
-  company: string;
-} | null>(null);
-
-const handleStartApply = useCallback(
-  (job: { id: string; title: string; company: string }) => {
-    try {
-      localStorage.setItem(
-        "roleswipe_pending_apply",
-        JSON.stringify({ id: job.id, title: job.title, company: job.company }),
-      );
-    } catch {}
-  },
-  [],
-);
-
-const clearPendingApply = useCallback(() => {
-  setPendingApply(null);
-  try {
-    localStorage.removeItem("roleswipe_pending_apply");
-  } catch {}
-}, []);
-
-useEffect(() => {
-  function checkPendingApply() {
-    if (document.visibilityState !== "visible") return;
-    try {
-      const raw = localStorage.getItem("roleswipe_pending_apply");
-      if (!raw) return;
-      const parsed = JSON.parse(raw);
-      if (parsed?.id && parsed?.title) setPendingApply(parsed);
-    } catch {
-      localStorage.removeItem("roleswipe_pending_apply");
-    }
-  }
-  document.addEventListener("visibilitychange", checkPendingApply);
-  window.addEventListener("focus", checkPendingApply);
-  return () => {
-    document.removeEventListener("visibilitychange", checkPendingApply);
-    window.removeEventListener("focus", checkPendingApply);
-  };
-}, []);
-
-async function handleConfirmApplied() {
-  if (!pendingApply) return;
-  const target = pendingApply;
-  clearPendingApply();
-  const alreadySaved = savedJobs.some((item) => item.jobId === target.id);
-  if (!alreadySaved) {
-    await fetch("/api/roleswipe/swipe", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ jobId: target.id, action: "SAVE" }),
-    }).catch(() => undefined);
-  }
-  const ok = await handleUpdateSavedJob(target.id, { status: "APPLIED" });
-  if (ok) {
-    await Promise.all([refreshSaved(), fetchDashboard().catch(() => undefined)]);
-    showToast(`Marked ${target.title} as Applied`, "success");
-  }
-}
+    id: string;
+    title: string;
+    company: string;
+  } | null>(null);
 
   const filtersInitialized = useRef(false);
   const toastTimerRef = useRef<number | null>(null);
@@ -203,6 +136,78 @@ async function handleConfirmApplied() {
       }
     };
   }, []);
+
+  const openAuthModal = useCallback((mode: AuthMode) => {
+    setAuthModalMode(mode);
+    setAuthModalOpen(true);
+  }, []);
+
+  const handleStartApply = useCallback(
+    (job: { id: string; title: string; company: string }) => {
+      if (!authUser && savedJobs.length >= 2) {
+        openAuthModal("signup");
+        showToast(
+          "Sign up free to keep applying and track your applications.",
+          "info",
+        );
+        return;
+      }
+      try {
+        localStorage.setItem(
+          "roleswipe_pending_apply",
+          JSON.stringify({ id: job.id, title: job.title, company: job.company }),
+        );
+      } catch {}
+    },
+    [authUser, openAuthModal, savedJobs.length, showToast],
+  );
+
+  const clearPendingApply = useCallback(() => {
+    setPendingApply(null);
+    try {
+      localStorage.removeItem("roleswipe_pending_apply");
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    function checkPendingApply() {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const raw = localStorage.getItem("roleswipe_pending_apply");
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed?.id && parsed?.title) setPendingApply(parsed);
+      } catch {
+        localStorage.removeItem("roleswipe_pending_apply");
+      }
+    }
+    document.addEventListener("visibilitychange", checkPendingApply);
+    window.addEventListener("focus", checkPendingApply);
+    return () => {
+      document.removeEventListener("visibilitychange", checkPendingApply);
+      window.removeEventListener("focus", checkPendingApply);
+    };
+  }, []);
+
+  async function handleConfirmApplied() {
+    if (!pendingApply) return;
+    const target = pendingApply;
+    clearPendingApply();
+    const alreadySaved = savedJobs.some((item) => item.jobId === target.id);
+    if (!alreadySaved) {
+      await fetch("/api/roleswipe/swipe", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jobId: target.id, action: "SAVE" }),
+      }).catch(() => undefined);
+    }
+    const ok = await handleUpdateSavedJob(target.id, { status: "APPLIED" });
+    if (ok) {
+      await Promise.all([refreshSaved(), fetchDashboard().catch(() => undefined)]);
+      showToast(`Marked ${target.title} as Applied`, "success");
+    }
+  }
 
   const fetchDashboard = useCallback(async () => {
     const response = await fetch("/api/roleswipe/dashboard", {
@@ -437,80 +442,89 @@ async function handleConfirmApplied() {
     setFresherOnly(next);
   }
 
- const handleSwipe = useCallback(
-  (jobId: string, action: JobSwipeAction, skipReason?: string) => {
-    const currentJobs = jobsRef.current;
-    const targetIndex = currentJobs.findIndex((item) => item.id === jobId);
-    if (targetIndex === -1) return;
-    const targetJob = currentJobs[targetIndex];
+  const handleSwipe = useCallback(
+    (jobId: string, action: JobSwipeAction, skipReason?: string) => {
+      if (!authUser && action === "SAVE" && savedJobs.length >= 2) {
+        openAuthModal("signup");
+        showToast(
+          "You've saved 2 jobs! Sign up free to save more and sync your progress.",
+          "info",
+        );
+        return;
+      }
 
-    const nextJobs = currentJobs.filter((item) => item.id !== jobId);
-    jobsRef.current = nextJobs;
-    setJobs(nextJobs);
+      const currentJobs = jobsRef.current;
+      const targetIndex = currentJobs.findIndex((item) => item.id === jobId);
+      if (targetIndex === -1) return;
+      const targetJob = currentJobs[targetIndex];
 
-    showToast(
-      action === "SAVE"
-        ? `Saved ${targetJob.title}`
-        : skipReason
-          ? `Skipped (${skipReason})`
-          : `Skipped ${targetJob.title}`,
-      action === "SAVE" ? "success" : "info",
-    );
+      const nextJobs = currentJobs.filter((item) => item.id !== jobId);
+      jobsRef.current = nextJobs;
+      setJobs(nextJobs);
 
-    activeSwipesRef.current += 1;
+      showToast(
+        action === "SAVE"
+          ? `Saved ${targetJob.title}`
+          : skipReason
+            ? `Skipped (${skipReason})`
+            : `Skipped ${targetJob.title}`,
+        action === "SAVE" ? "success" : "info",
+      );
 
-    pendingSwipeChainRef.current = pendingSwipeChainRef.current
-      .catch(() => undefined)
-      .then(async () => {
-        try {
-          const response = await fetch("/api/roleswipe/swipe", {
-            method: "POST",
-            credentials: "same-origin",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ jobId, action, skipReason }),
-          });
+      activeSwipesRef.current += 1;
 
-          if (!response.ok) {
-            throw new Error(
-              await readApiError(response, "Could not save your swipe."),
+      pendingSwipeChainRef.current = pendingSwipeChainRef.current
+        .catch(() => undefined)
+        .then(async () => {
+          try {
+            const response = await fetch("/api/roleswipe/swipe", {
+              method: "POST",
+              credentials: "same-origin",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ jobId, action, skipReason }),
+            });
+
+            if (!response.ok) {
+              throw new Error(
+                await readApiError(response, "Could not save your swipe."),
+              );
+            }
+
+            if (action === "SAVE") {
+              needsSavedRefreshRef.current = true;
+            }
+          } catch (error) {
+            setJobs((prev) => {
+              if (prev.some((item) => item.id === targetJob.id)) return prev;
+              const restored = [...prev];
+              restored.splice(
+                Math.min(targetIndex, restored.length),
+                0,
+                targetJob,
+              );
+              return restored;
+            });
+            showToast(
+              error instanceof Error ? error.message : "Swipe failed. Try again.",
+              "error",
             );
+          } finally {
+            activeSwipesRef.current -= 1;
+            if (activeSwipesRef.current === 0) {
+              const shouldRefreshSaved = needsSavedRefreshRef.current;
+              needsSavedRefreshRef.current = false;
+              void Promise.all([
+                fetchDashboard().catch(() => undefined),
+                shouldRefreshSaved
+                  ? Promise.resolve(refreshSaved()).catch(() => undefined)
+                  : Promise.resolve(),
+              ]);
+            }
           }
-
-          if (action === "SAVE") {
-            needsSavedRefreshRef.current = true;
-          }
-        } catch (error) {
-          setJobs((prev) => {
-            if (prev.some((item) => item.id === targetJob.id)) return prev;
-            const restored = [...prev];
-            restored.splice(
-              Math.min(targetIndex, restored.length),
-              0,
-              targetJob,
-            );
-            return restored;
-          });
-          showToast(
-            error instanceof Error ? error.message : "Swipe failed. Try again.",
-            "error",
-          );
-        } finally {
-          activeSwipesRef.current -= 1;
-          if (activeSwipesRef.current === 0) {
-            const shouldRefreshSaved = needsSavedRefreshRef.current;
-            needsSavedRefreshRef.current = false;
-            void Promise.all([
-              fetchDashboard().catch(() => undefined),
-              shouldRefreshSaved
-                ? Promise.resolve(refreshSaved()).catch(() => undefined)
-                : Promise.resolve(),
-            ]);
-          }
-        }
-      });
-  },
-  [fetchDashboard, refreshSaved, showToast],
-);
+        });
+    },
+    [authUser, fetchDashboard, openAuthModal, refreshSaved, savedJobs.length, showToast],
+  );
 
   const handleUndo = useCallback(() => {
     if (swipeBusy) return;
@@ -631,6 +645,7 @@ async function handleConfirmApplied() {
       return false;
     }
   }
+
   async function handleRemoveSavedJob(jobId: string): Promise<boolean> {
     try {
       const response = await fetch(
@@ -754,11 +769,6 @@ async function handleConfirmApplied() {
     }
   }
 
-  function openAuthModal(mode: AuthMode) {
-    setAuthModalMode(mode);
-    setAuthModalOpen(true);
-  }
-
   async function handleAuthSuccess(
     user: ClientAuthUser,
     mergedGuestData: boolean,
@@ -819,7 +829,7 @@ async function handleConfirmApplied() {
       setFresherOnly(false);
       setSearch("");
       setDebouncedSearch("");
-      setActiveTab("home");
+      setActiveTab("discover");
       filtersInitialized.current = false;
       setBootError(null);
       setReady(false);
@@ -852,25 +862,6 @@ async function handleConfirmApplied() {
           </p>
         </div>
       </div>
-    );
-  }
-  if (!authUser) {
-    return (
-      <>
-        <LandingGate
-          onOpenAuth={(mode) => {
-            setAuthModalMode(mode);
-            setAuthModalOpen(true);
-          }}
-        />
-        {authModalOpen ? (
-          <AuthModal
-            initialMode={authModalMode}
-            onClose={() => setAuthModalOpen(false)}
-            onSuccess={handleAuthSuccess}
-          />
-        ) : null}
-      </>
     );
   }
 
@@ -960,17 +951,16 @@ async function handleConfirmApplied() {
             })}
           </nav>
 
-        
-         {isCompany ? (
-          <button
-            type="button"
-            onClick={() => setPasteModalOpen(true)}
-            className="mt-6 flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#292725] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#3f3a36]"
-          >
-            <Icon name="sparkles" className="h-3.5 w-3.5" />
-            <span>Paste a JD</span>
-          </button>
-         ) : null}
+          {isCompany ? (
+            <button
+              type="button"
+              onClick={() => setPasteModalOpen(true)}
+              className="mt-6 flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#292725] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#3f3a36]"
+            >
+              <Icon name="sparkles" className="h-3.5 w-3.5" />
+              <span>Paste a JD</span>
+            </button>
+          ) : null}
         </div>
 
         {authUser ? (
@@ -1054,21 +1044,21 @@ async function handleConfirmApplied() {
               </button>
             )}
 
-           {isCompany ? ( 
-            <button
-              type="button"
-              onClick={() => setPasteModalOpen(true)}
-              className="cursor-pointer rounded-lg bg-[#292725] px-2.5 py-1.5 text-[11px] font-semibold text-white"
-            >
-              Paste JD
-            </button>
-           ) : null}
+            {isCompany ? (
+              <button
+                type="button"
+                onClick={() => setPasteModalOpen(true)}
+                className="cursor-pointer rounded-lg bg-[#292725] px-2.5 py-1.5 text-[11px] font-semibold text-white"
+              >
+                Paste JD
+              </button>
+            ) : null}
           </div>
         </header>
 
-       {/* Active View */}
+        {/* Active View */}
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-          {isCompany ? (
+          {isCompany && authUser ? (
             activeTab === "profile" ? (
               <CompanyProfileView
                 email={authUser.email}
@@ -1077,7 +1067,6 @@ async function handleConfirmApplied() {
             ) : (
               <CompanyDashboardView
                 onOpenPasteJd={() => setPasteModalOpen(true)}
-                
               />
             )
           ) : (
@@ -1230,32 +1219,32 @@ async function handleConfirmApplied() {
       ) : null}
 
       {pendingApply ? (
-  <div className="fixed right-4 bottom-20 z-50 w-[min(360px,calc(100vw-2rem))] rounded-2xl border border-[#ece2db] bg-white p-4 shadow-[0_18px_40px_rgb(41_39_37_/_16%)] md:right-6 md:bottom-6">
-    <p className="text-[11px] font-semibold tracking-[0.14em] text-[#b47b76] uppercase">
-      Application check-in
-    </p>
-    <p className="mt-1 text-sm font-semibold text-[#292725]">
-      Did you apply to {pendingApply.title}?
-    </p>
-    <p className="text-xs text-[#7f7872]">{pendingApply.company}</p>
-    <div className="mt-3 flex items-center gap-2">
-      <button
-        type="button"
-        onClick={() => void handleConfirmApplied()}
-        className="flex-1 cursor-pointer rounded-xl bg-[#267050] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#1e5a40]"
-      >
-        Yes, mark Applied
-      </button>
-      <button
-        type="button"
-        onClick={clearPendingApply}
-        className="cursor-pointer rounded-xl border border-[#e7ddd6] bg-[#fbf9f6] px-3 py-2 text-xs font-semibold text-[#5b534d] transition hover:bg-[#f2ece7]"
-      >
-        Not yet
-      </button>
-    </div>
-  </div>
-) : null}
+        <div className="fixed right-4 bottom-20 z-50 w-[min(360px,calc(100vw-2rem))] rounded-2xl border border-[#ece2db] bg-white p-4 shadow-[0_18px_40px_rgb(41_39_37_/_16%)] md:right-6 md:bottom-6">
+          <p className="text-[11px] font-semibold tracking-[0.14em] text-[#b47b76] uppercase">
+            Application check-in
+          </p>
+          <p className="mt-1 text-sm font-semibold text-[#292725]">
+            Did you apply to {pendingApply.title}?
+          </p>
+          <p className="text-xs text-[#7f7872]">{pendingApply.company}</p>
+          <div className="mt-3 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void handleConfirmApplied()}
+              className="flex-1 cursor-pointer rounded-xl bg-[#267050] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#1e5a40]"
+            >
+              Yes, mark Applied
+            </button>
+            <button
+              type="button"
+              onClick={clearPendingApply}
+              className="cursor-pointer rounded-xl border border-[#e7ddd6] bg-[#fbf9f6] px-3 py-2 text-xs font-semibold text-[#5b534d] transition hover:bg-[#f2ece7]"
+            >
+              Not yet
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {/* Toast */}
       {toast ? (
