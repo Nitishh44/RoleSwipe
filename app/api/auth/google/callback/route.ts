@@ -18,12 +18,14 @@ export async function GET(request: Request) {
   const savedState = stateMatch ? decodeURIComponent(stateMatch[1]) : null;
 
   if (!code || !state || !savedState || state !== savedState) {
+    console.error("Google OAuth state mismatch", { hasCode: !!code, state, savedState });
     return NextResponse.redirect(`${origin}/?authError=google_state_invalid`);
   }
 
   const clientId = process.env.GOOGLE_CLIENT_ID;
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
   if (!clientId || !clientSecret) {
+    console.error("Google OAuth env vars missing");
     return NextResponse.redirect(`${origin}/?authError=google_not_configured`);
   }
 
@@ -42,6 +44,7 @@ export async function GET(request: Request) {
   });
 
   if (!tokenRes.ok) {
+    console.error("Google token exchange failed:", await tokenRes.text());
     return NextResponse.redirect(`${origin}/?authError=google_token_failed`);
   }
 
@@ -55,6 +58,7 @@ export async function GET(request: Request) {
   });
 
   if (!userRes.ok) {
+    console.error("Google userinfo failed:", await userRes.text());
     return NextResponse.redirect(`${origin}/?authError=google_userinfo_failed`);
   }
 
@@ -67,32 +71,35 @@ export async function GET(request: Request) {
     return NextResponse.redirect(`${origin}/?authError=google_email_missing`);
   }
 
-  const demoToken = getDemoSessionTokenFromCookie(request);
-  const result = await loginOrSignupWithGoogle({
-    email: googleUser.email,
-    fullName: googleUser.name,
-    demoToken,
-  });
+  try {
+    const demoToken = getDemoSessionTokenFromCookie(request);
+    const result = await loginOrSignupWithGoogle({
+      email: googleUser.email,
+      fullName: googleUser.name,
+      demoToken,
+    });
 
-  const secure = shouldUseSecureCookie(request);
-  const response = NextResponse.redirect(`${origin}/`);
+    const secure = shouldUseSecureCookie(request);
+    const response = NextResponse.redirect(`${origin}/`);
 
-  response.headers.append(
-    "Set-Cookie",
-    serializeAuthSessionCookie(result.token, result.expiresAt, secure),
-  );
-  if (demoToken) {
     response.headers.append(
       "Set-Cookie",
-      serializeClearDemoSessionCookie(secure),
+      serializeAuthSessionCookie(result.token, result.expiresAt, secure),
     );
-  }
-  response.cookies.set("google_oauth_state", "", {
-    httpOnly: true,
-    sameSite: "lax",
-    path: "/",
-    maxAge: 0,
-  });
+    if (demoToken) {
+      response.headers.append(
+        "Set-Cookie",
+        serializeClearDemoSessionCookie(secure),
+      );
+    }
+    response.headers.append(
+      "Set-Cookie",
+      `google_oauth_state=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`,
+    );
 
-  return response;
+    return response;
+  } catch (error) {
+    console.error("loginOrSignupWithGoogle error:", error);
+    return NextResponse.redirect(`${origin}/?authError=google_db_error`);
+  }
 }
